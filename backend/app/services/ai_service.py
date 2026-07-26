@@ -5,6 +5,7 @@ import json
 from sqlalchemy.ext.asyncio import AsyncSession
 from openai import AsyncOpenAI
 
+from app.core.config import settings
 from app.repositories.transaction_repo import TransactionRepository
 
 
@@ -12,9 +13,9 @@ class AIService:
     def __init__(self, db: AsyncSession, api_key: str | None = None, provider: str | None = None):
         self.db = db
         self.txn_repo = TransactionRepository(db)
-        self.openai_key = os.getenv("OPENAI_API_KEY")
-        self.openrouter_key = os.getenv("OPENROUTER_API_KEY")
-        self.gemini_key = os.getenv("GEMINI_API_KEY")
+        self.openai_key = settings.OPENAI_API_KEY
+        self.openrouter_key = settings.OPENROUTER_API_KEY
+        self.gemini_key = settings.GEMINI_API_KEY
         
         self.client = None
         self.model = "gpt-4o-mini"
@@ -26,13 +27,13 @@ class AIService:
                     api_key=api_key,
                     base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
                 )
-                self.model = "gemini-1.5-flash"
+                self.model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
             elif provider == "openrouter" or api_key.startswith("sk-or-"):
                 self.client = AsyncOpenAI(
                     api_key=api_key,
                     base_url="https://openrouter.ai/api/v1",
                 )
-                self.model = "google/gemini-2.0-flash-lite-001"
+                self.model = "google/gemini-2.5-flash-lite-001"
             else:
                 self.client = AsyncOpenAI(api_key=api_key)
                 self.model = "gpt-4o-mini"
@@ -42,13 +43,13 @@ class AIService:
                 api_key=self.openrouter_key,
                 base_url="https://openrouter.ai/api/v1",
             )
-            self.model = os.getenv("OPENROUTER_MODEL", "google/gemini-2.0-flash-lite-001")
+            self.model = os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-flash-lite-001")
         elif self.gemini_key:
             self.client = AsyncOpenAI(
                 api_key=self.gemini_key,
                 base_url="https://generativelanguage.googleapis.com/v1beta/openai/"
             )
-            self.model = "gemini-1.5-flash"
+            self.model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
         elif self.openai_key:
             self.client = AsyncOpenAI(api_key=self.openai_key)
             self.model = "gpt-4o-mini"

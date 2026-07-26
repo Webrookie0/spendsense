@@ -66,6 +66,8 @@ async def analyze(
 async def predict(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    x_ai_api_key: str | None = Header(default=None, alias="X-AI-API-Key"),
+    x_ai_provider: str | None = Header(default=None, alias="X-AI-Provider"),
 ):
-    service = AIService(db)
+    service = AIService(db, api_key=x_ai_api_key, provider=x_ai_provider)
     return await service.predict(user.id)

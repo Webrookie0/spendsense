@@ -40,3 +40,4 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 **Demo Login**: Email `demo@example.com` | Password `demo123`
+# spendsense
