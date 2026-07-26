@@ -25,7 +25,45 @@ export default function AnalyticsPage() {
               <span className="material-symbols-outlined text-[18px]">calendar_today</span>
               Last 6 Months
             </button>
-            <button onClick={() => alert("Report generation coming soon")} className="px-md py-sm bg-primary hover:opacity-90 rounded-lg font-label-md text-label-md text-on-primary shadow-sm transition-colors flex items-center gap-xs">
+            <button onClick={() => {
+              const csvRows: string[] = [];
+              const esc = (v: string) => `"${(v ?? '').replace(/"/g, '""')}"`;
+
+              csvRows.push([esc('SpendSense Analytics Report')].join(','));
+              csvRows.push([esc(`Generated: ${new Date().toLocaleString()}`)].join(','));
+              csvRows.push('');
+
+              csvRows.push([esc('OVERVIEW')].join(','));
+              csvRows.push([esc('Metric'), esc('Value')].join(','));
+              csvRows.push([esc('Monthly Spend'), esc(`₹${(dashboard?.monthly_spending ?? 0).toLocaleString()}`)].join(','));
+              csvRows.push([esc("Today's Spend"), esc(`₹${(dashboard?.today_spending ?? 0).toLocaleString()}`)].join(','));
+              csvRows.push([esc('Potential Savings'), esc(`₹${(dashboard?.potential_savings ?? 0).toLocaleString()}`)].join(','));
+              csvRows.push([esc('Subscriptions'), esc(`${dashboard?.subscription_count ?? 0}`)].join(','));
+              csvRows.push([esc('Spending Change'), esc(`${(dashboard?.spending_change_pct ?? 0).toFixed(1)}%`)].join(','));
+              csvRows.push('');
+
+              csvRows.push([esc('CATEGORY BREAKDOWN')].join(','));
+              csvRows.push([esc('Category'), esc('Total Spend'), esc('Percentage')].join(','));
+              categories.forEach((cat: any) => {
+                csvRows.push([esc(cat.category_name), esc(`₹${(cat.total ?? 0).toLocaleString()}`), esc(`${cat.percentage?.toFixed(1) ?? 0}%`)].join(','));
+              });
+              csvRows.push('');
+
+              csvRows.push([esc('TOP MERCHANTS')].join(','));
+              csvRows.push([esc('Merchant'), esc('Total Spend')].join(','));
+              topMerchants.forEach((m: any) => {
+                csvRows.push([esc(m.name), esc(`₹${(m.total_spent ?? m.amount ?? 0).toLocaleString()}`)].join(','));
+              });
+
+              const csv = csvRows.join('\n');
+              const blob = new Blob([csv], { type: 'text/csv' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `analytics_report_${new Date().toISOString().slice(0,10)}.csv`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }} className="px-md py-sm bg-primary hover:opacity-90 rounded-lg font-label-md text-label-md text-on-primary shadow-sm transition-colors flex items-center gap-xs">
               <span className="material-symbols-outlined text-[18px]">download</span>
               Export Report
             </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { useSubscriptions, useSubscriptionLeaks, useAddSubscription } from '@/hooks/useSubscriptions';
+import { useSubscriptions, useSubscriptionLeaks, useAddSubscription, useUpdateSubscription, useDeleteSubscription } from '@/hooks/useSubscriptions';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -13,7 +13,15 @@ export default function SubscriptionsPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [addForm, setAddForm] = useState({ amount: '', custom_name: '', next_date: new Date().toISOString().slice(0, 16) });
 
+  const [dropdownSubId, setDropdownSubId] = useState<string | null>(null);
+  const [editingSub, setEditingSub] = useState<any | null>(null);
+  const [editForm, setEditForm] = useState({ amount: '', custom_name: '', next_date: '' });
+  const [deletingSubId, setDeletingSubId] = useState<string | null>(null);
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
+
   const addMutation = useAddSubscription();
+  const updateMutation = useUpdateSubscription();
+  const deleteMutation = useDeleteSubscription();
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,6 +34,34 @@ export default function SubscriptionsPage() {
     setAddForm({ amount: '', custom_name: '', next_date: new Date().toISOString().slice(0, 16) });
   };
 
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSub) return;
+    await updateMutation.mutateAsync({
+      id: editingSub.id,
+      amount: parseFloat(editForm.amount),
+      custom_name: editForm.custom_name,
+      next_date: new Date(editForm.next_date).toISOString(),
+    });
+    setEditingSub(null);
+    setDropdownSubId(null);
+  };
+
+  const handleDelete = async (id: string) => {
+    await deleteMutation.mutateAsync(id);
+    setDeletingSubId(null);
+    setDropdownSubId(null);
+  };
+
+  const openEditModal = (sub: any) => {
+    setEditingSub(sub);
+    setEditForm({
+      amount: sub.amount.toString(),
+      custom_name: sub.notes ?? sub.merchant_name ?? '',
+      next_date: sub.next_date ? new Date(sub.next_date).toISOString().slice(0, 16) : new Date().toISOString().slice(0, 16),
+    });
+  };
+
   const detectMutation = useMutation({
     mutationFn: () => api.post('/subscriptions/detect'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['subscriptions'] }),
@@ -35,6 +71,8 @@ export default function SubscriptionsPage() {
   const leaks = leaksData ?? {};
 
   const totalMonthly = subs.reduce((acc: number, s: any) => acc + (s.amount ?? 0), 0);
+  const duplicates = leaks.duplicates ?? [];
+  const unused = leaks.unused ?? [];
 
   return (
     <>
@@ -90,16 +128,16 @@ export default function SubscriptionsPage() {
                 <h2 className="font-headline-lg text-headline-lg text-on-surface">Leak Report</h2>
               </div>
               <p className="font-body-md text-body-md text-on-surface-variant mb-md max-w-[448px]">
-                {leaks.unused?.length > 0 || leaks.duplicates?.length > 0
-                  ? `We identified ${leaks.unused?.length ?? 0} unused and ${leaks.duplicates?.length ?? 0} duplicate services.`
-                  : 'Your subscription health looks good. No major issues detected.'}
+                {duplicates.length > 0
+                  ? `We identified ${duplicates.length} duplicate subscription${duplicates.length > 1 ? 's' : ''}.`
+                  : 'Your subscription health looks good. No duplicate services detected.'}
               </p>
               <div className="bg-tertiary-container/10 border border-tertiary-container/20 rounded-xl p-md flex items-center justify-between mt-auto">
                 <div>
                   <p className="font-label-md text-label-md text-tertiary mb-xs">Potential Savings</p>
                   <p className="font-headline-md text-headline-md text-on-surface">₹{leaks.potential_savings?.toLocaleString() ?? 0} <span className="font-body-md text-body-md text-on-surface-variant">/mo</span></p>
                 </div>
-                <button onClick={() => alert("Matches review coming soon!")} className="bg-tertiary text-on-tertiary font-label-md text-label-md py-sm px-md rounded-xl hover:bg-tertiary-fixed transition-colors shadow-lg shadow-tertiary/20">
+                <button onClick={() => { if (duplicates.length > 0 || unused.length > 0) setIsReviewModalOpen(true); }} className="bg-tertiary text-on-tertiary font-label-md text-label-md py-sm px-md rounded-xl hover:bg-tertiary-fixed transition-colors shadow-lg shadow-tertiary/20">
                   Review Matches
                 </button>
               </div>
@@ -151,9 +189,26 @@ export default function SubscriptionsPage() {
                     <div className="w-12 h-12 bg-surface-container-highest rounded-xl flex items-center justify-center shadow-inner">
                       <span className="material-symbols-outlined text-on-surface text-[24px]">subscriptions</span>
                     </div>
-                    <button onClick={() => alert("Subscription options coming soon!")} className="text-on-surface-variant hover:text-on-surface transition-colors p-xs rounded-full hover:bg-surface-container-highest">
-                      <span className="material-symbols-outlined text-[20px]">more_vert</span>
-                    </button>
+                    <div className="relative">
+                      <button onClick={() => setDropdownSubId(dropdownSubId === sub.id ? null : sub.id)} className="text-on-surface-variant hover:text-on-surface transition-colors p-xs rounded-full hover:bg-surface-container-highest">
+                        <span className="material-symbols-outlined text-[20px]">more_vert</span>
+                      </button>
+                      {dropdownSubId === sub.id && (
+                        <>
+                          <div className="fixed inset-0 z-40" onClick={() => setDropdownSubId(null)} />
+                          <div className="absolute right-0 top-full mt-1 z-50 bg-surface-container-high rounded-xl shadow-2xl border border-outline-variant/20 overflow-hidden min-w-[160px]">
+                            <button onClick={() => { openEditModal(sub); }} className="w-full flex items-center gap-sm px-md py-sm hover:bg-surface-container-highest transition-colors text-on-surface font-label-md text-label-md">
+                              <span className="material-symbols-outlined text-[18px]">edit</span>
+                              Edit
+                            </button>
+                            <button onClick={() => { setDeletingSubId(sub.id); setDropdownSubId(null); }} className="w-full flex items-center gap-sm px-md py-sm hover:bg-error/10 transition-colors text-error font-label-md text-label-md">
+                              <span className="material-symbols-outlined text-[18px]">delete</span>
+                              Delete
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   </div>
                   <h4 className="font-headline-md text-on-surface mb-xs">{sub.notes ?? sub.merchant_name ?? 'Unknown'}</h4>
                   <p className="font-body-md text-body-md text-on-surface-variant mb-lg">{sub.category_name ?? 'Subscription'}</p>
@@ -187,11 +242,12 @@ export default function SubscriptionsPage() {
           )}
         </div>
 
+        {/* Add Subscription Modal */}
         {isAddModalOpen && (
           <div className="fixed inset-0 bg-surface/80 backdrop-blur-sm z-50 flex items-center justify-center" onClick={() => setIsAddModalOpen(false)}>
-            <form 
+            <form
               onSubmit={handleAddSubmit}
-              className="bg-surface-container rounded-2xl w-full max-w-[448px] p-lg flex flex-col gap-md shadow-2xl border border-outline-variant/30" 
+              className="bg-surface-container rounded-2xl w-full max-w-[448px] p-lg flex flex-col gap-md shadow-2xl border border-outline-variant/30"
               onClick={e => e.stopPropagation()}
             >
               <div className="flex justify-between items-center mb-sm">
@@ -216,14 +272,113 @@ export default function SubscriptionsPage() {
                 <input required type="datetime-local" value={addForm.next_date} onChange={e => setAddForm({...addForm, next_date: e.target.value})} className="bg-surface-container-highest p-sm rounded-lg text-on-surface focus:outline-none focus:ring-1 focus:ring-primary" />
               </div>
 
-              <button 
-                type="submit" 
+              <button
+                type="submit"
                 disabled={addMutation.isPending}
                 className="mt-sm bg-primary text-on-primary py-sm rounded-xl font-label-md hover:bg-primary-fixed transition-colors disabled:opacity-50"
               >
                 {addMutation.isPending ? 'Saving...' : 'Save Subscription'}
               </button>
             </form>
+          </div>
+        )}
+
+        {/* Edit Subscription Modal */}
+        {editingSub && (
+          <div className="fixed inset-0 bg-surface/80 backdrop-blur-sm z-50 flex items-center justify-center" onClick={() => setEditingSub(null)}>
+            <form
+              onSubmit={handleEditSubmit}
+              className="bg-surface-container rounded-2xl w-full max-w-[448px] p-lg flex flex-col gap-md shadow-2xl border border-outline-variant/30"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex justify-between items-center mb-sm">
+                <h3 className="font-headline-md text-headline-md text-on-surface">Edit Subscription</h3>
+                <button type="button" onClick={() => setEditingSub(null)} className="text-on-surface-variant hover:text-on-surface">
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+
+              <div className="flex flex-col gap-xs">
+                <label className="font-label-md text-on-surface">Service Name</label>
+                <input required type="text" value={editForm.custom_name} onChange={e => setEditForm({...editForm, custom_name: e.target.value})} className="bg-surface-container-highest p-sm rounded-lg text-on-surface focus:outline-none focus:ring-1 focus:ring-primary" placeholder="e.g. Netflix" />
+              </div>
+
+              <div className="flex flex-col gap-xs">
+                <label className="font-label-md text-on-surface">Amount (₹)</label>
+                <input required type="number" step="0.01" value={editForm.amount} onChange={e => setEditForm({...editForm, amount: e.target.value})} className="bg-surface-container-highest p-sm rounded-lg text-on-surface focus:outline-none focus:ring-1 focus:ring-primary" placeholder="0.00" />
+              </div>
+
+              <div className="flex flex-col gap-xs">
+                <label className="font-label-md text-on-surface">Next Billing Date</label>
+                <input required type="datetime-local" value={editForm.next_date} onChange={e => setEditForm({...editForm, next_date: e.target.value})} className="bg-surface-container-highest p-sm rounded-lg text-on-surface focus:outline-none focus:ring-1 focus:ring-primary" />
+              </div>
+
+              <button
+                type="submit"
+                disabled={updateMutation.isPending}
+                className="mt-sm bg-primary text-on-primary py-sm rounded-xl font-label-md hover:bg-primary-fixed transition-colors disabled:opacity-50"
+              >
+                {updateMutation.isPending ? 'Saving...' : 'Save Changes'}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* Delete Confirmation */}
+        {deletingSubId && (
+          <div className="fixed inset-0 bg-surface/80 backdrop-blur-sm z-50 flex items-center justify-center" onClick={() => setDeletingSubId(null)}>
+            <div className="bg-surface-container rounded-2xl w-full max-w-[400px] p-lg flex flex-col gap-md shadow-2xl border border-outline-variant/30" onClick={e => e.stopPropagation()}>
+              <div className="flex justify-between items-center mb-sm">
+                <h3 className="font-headline-md text-headline-md text-on-surface">Delete Subscription</h3>
+                <button type="button" onClick={() => setDeletingSubId(null)} className="text-on-surface-variant hover:text-on-surface">
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+              <p className="font-body-md text-body-md text-on-surface-variant">Are you sure you want to delete this subscription? This action cannot be undone.</p>
+              <div className="flex gap-3 mt-sm">
+                <button onClick={() => setDeletingSubId(null)} className="flex-1 p-3 rounded-xl bg-surface-container-highest text-on-surface hover:bg-surface-container-high transition-colors font-label-md">
+                  Cancel
+                </button>
+                <button onClick={() => handleDelete(deletingSubId)} disabled={deleteMutation.isPending} className="flex-1 p-3 rounded-xl bg-error text-on-primary hover:opacity-90 transition-opacity font-label-md disabled:opacity-50">
+                  {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Review Matches Modal */}
+        {isReviewModalOpen && (
+          <div className="fixed inset-0 bg-surface/80 backdrop-blur-sm z-50 flex items-center justify-center" onClick={() => setIsReviewModalOpen(false)}>
+            <div className="bg-surface-container rounded-2xl w-full max-w-[560px] max-h-[80vh] overflow-y-auto p-lg flex flex-col gap-md shadow-2xl border border-outline-variant/30" onClick={e => e.stopPropagation()}>
+              <div className="flex justify-between items-center mb-sm">
+                <h3 className="font-headline-md text-headline-md text-on-surface">Review Matches</h3>
+                <button type="button" onClick={() => setIsReviewModalOpen(false)} className="text-on-surface-variant hover:text-on-surface">
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+
+              {duplicates.length > 0 && (
+                <div className="flex flex-col gap-sm">
+                  <h4 className="font-label-md text-label-md text-error uppercase tracking-wider">Duplicate Subscriptions</h4>
+                  {duplicates.map((d: any) => (
+                    <div key={d.id} className="bg-surface-container-highest rounded-xl p-md flex items-center justify-between">
+                      <div>
+                        <p className="font-body-md text-body-md text-on-surface font-semibold">{d.merchant_name ?? d.notes ?? 'Unknown'}</p>
+                        <p className="font-label-sm text-label-sm text-on-surface-variant">₹{d.amount?.toLocaleString()} / {d.frequency ?? 'mo'}</p>
+                      </div>
+                      <button onClick={async () => { await deleteMutation.mutateAsync(d.id); }} disabled={deleteMutation.isPending} className="text-error hover:bg-error/10 p-2 rounded-full transition-colors">
+                        <span className="material-symbols-outlined text-[20px]">delete</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {duplicates.length === 0 && unused.length === 0 && (
+                <p className="font-body-md text-body-md text-on-surface-variant text-center py-md">No matches to review. Your subscriptions look clean!</p>
+              )}
+            </div>
           </div>
         )}
       </div>

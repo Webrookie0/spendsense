@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { useTransactions, useAddTransaction, TransactionFilters } from '@/hooks/useTransactions';
 
 export default function TransactionsPage() {
@@ -40,7 +40,29 @@ export default function TransactionsPage() {
             <p className="font-body-lg text-body-lg text-on-surface-variant">Review and manage your financial activity across all linked accounts.</p>
           </div>
           <div className="flex items-center gap-sm">
-            <button onClick={() => alert("CSV Export feature coming soon!")} className="bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md px-md py-sm rounded-lg transition-colors flex items-center gap-sm shadow-sm backdrop-blur-md border border-outline-variant/20">
+            <button onClick={() => {
+              if (!transactionsData?.items?.length) return;
+              const rows = [['Date', 'Description', 'Merchant', 'Category', 'Amount', 'Status', 'Provider']];
+              transactionsData.items.forEach((t: any) => {
+                rows.push([
+                  new Date(t.transaction_date).toLocaleDateString(),
+                  t.description || '',
+                  t.merchant_name || '',
+                  t.category_name || '',
+                  t.amount.toString(),
+                  t.status || '',
+                  t.provider || '',
+                ]);
+              });
+              const csv = rows.map(r => r.map(c => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
+              const blob = new Blob([csv], { type: 'text/csv' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `transactions_${new Date().toISOString().slice(0,10)}.csv`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }} className="bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md px-md py-sm rounded-lg transition-colors flex items-center gap-sm shadow-sm backdrop-blur-md border border-outline-variant/20">
               <span className="material-symbols-outlined text-[18px]">download</span>
               Export CSV
             </button>
